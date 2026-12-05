@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ใบบันทึกข้อมูลก่อนรับบริการนวดทางการกีฬา</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 data-t="title"></h1>
+  <p data-t="org"></p>
+  <div class="lang"><button data-l="th">TH</button><button data-l="en">EN</button></div>
+</header>
+
+<div class="wrap" id="formWrap">
+  <form id="f" novalidate>
+    <div class="card">
+      <h2 data-t="s1"></h2>
+      <label class="f" data-t="name"></label><input type="text" name="name" required>
+      <div class="row">
+        <div><label class="f" data-t="nationality"></label><input type="text" name="nationality" required></div>
+        <div><label class="f" data-t="team"></label><input type="text" name="team"></div>
+      </div>
+      <div class="row">
+        <div><label class="f" data-t="sport"></label><input type="text" name="sport" required></div>
+        <div><label class="f" data-t="position"></label><input type="text" name="position"></div>
+      </div>
+      <label class="f" data-t="dominant"></label>
+      <div class="chips" data-opts="dominant" data-name="dominant"></div>
+      <label class="f" data-t="next"></label>
+      <div class="chips" data-opts="next" data-name="next"></div>
+      <label class="f" data-t="type"></label>
+      <div class="chips" data-opts="type" data-name="type"></div>
+    </div>
+
+    <div class="card">
+      <h2 data-t="s2"></h2>
+      <p class="muted" data-t="s2q"></p>
+      <div id="screen"></div>
+      <label class="f" data-t="meds"></label><input type="text" name="meds">
+      <label class="f" data-t="specify"></label><textarea name="specify"></textarea>
+    </div>
+
+    <div class="card">
+      <h2 data-t="s3"></h2>
+      <p class="muted" data-t="tapHint"></p>
+      <div id="body"></div>
+      <p class="muted" id="picked"></p>
+      <label class="f" data-t="painLevel"></label>
+      <div class="scale" id="scale"></div>
+      <p class="muted" data-t="painNote"></p>
+    </div>
+
+    <div class="card">
+      <h2 data-t="s4"></h2>
+      <p data-t="consentText"></p>
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
+        <input type="checkbox" name="consent" style="width:22px;height:22px;margin-top:3px">
+        <span data-t="consentAgree"></span>
+      </label>
+      <label class="f" data-t="signName"></label><input type="text" name="signName">
+    </div>
+
+    <p class="err" id="err"></p>
+    <button class="btn full" type="submit" data-t="submit"></button>
+    <p style="text-align:center;margin:28px 0 10px"><a href="staff.html" class="muted">🔒 สำหรับเจ้าหน้าที่ / Staff</a></p>
+  </form>
+</div>
+
+<div class="wrap" id="doneWrap" style="display:none">
+  <div class="card done-box">
+    <div class="big">✅</div>
+    <h2 style="border:0" data-t="doneTitle"></h2>
+    <p data-t="doneText"></p>
+    <p id="queueNo" style="font-size:22px;font-weight:700"></p>
+    <button class="btn sec" id="again" data-t="again"></button>
+  </div>
+</div>
+
+<script src="bodymap.js"></script>
+<script>
+const T = {
+  th: {
+    title: "ใบบันทึกข้อมูลก่อนรับบริการนวดทางการกีฬา",
+    org: "มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี",
+    s1: "ส่วนที่ 1 ข้อมูลผู้รับบริการ", name: "ชื่อ-สกุล *", nationality: "สัญชาติ *", team: "ทีม/สังกัด",
+    sport: "ชนิดกีฬา *", position: "ตำแหน่ง/ประเภท", dominant: "ข้างที่ถนัด", next: "แข่งหรือซ้อมครั้งถัดไป",
+    type: "ประเภทการนวด *",
+    s2: "ส่วนที่ 2 คัดกรองสุขภาพ", s2q: "ท่านมีอาการหรือภาวะต่อไปนี้หรือไม่ (ตอบทุกข้อ)",
+    yes: "มี", no: "ไม่มี", meds: "ยาที่ใช้ประจำ", specify: "หากตอบ \"มี\" โปรดระบุ",
+    s3: "ส่วนที่ 3 ตำแหน่งและระดับอาการปวด", tapHint: "แตะวงกลมตรงจุดที่ปวด (แตะซ้ำเพื่อยกเลิก)",
+    picked: "จุดที่เลือก", none: "ยังไม่ได้เลือก", painLevel: "ระดับความปวด", painNote: "0 = ไม่ปวด, 10 = ปวดมากที่สุด",
+    s4: "ส่วนที่ 4 ความยินยอม",
+    consentText: "ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นเป็นความจริง และยินยอมรับบริการนวด ข้าพเจ้าสามารถขอหยุดการนวดได้ทุกเมื่อ",
+    consentAgree: "ข้าพเจ้ายินยอม", signName: "ลงชื่อ (พิมพ์ชื่อ-สกุล) *", submit: "ส่งข้อมูล",
+    doneTitle: "ส่งข้อมูลเรียบร้อย", doneText: "กรุณารอเจ้าหน้าที่เรียกเข้ารับบริการ", queue: "คิวที่", again: "กรอกข้อมูลคนถัดไป",
+    errReq: "กรุณากรอกช่องที่มีเครื่องหมาย * ให้ครบ", errScreen: "กรุณาตอบคำถามคัดกรองสุขภาพให้ครบทุกข้อ",
+    errConsent: "กรุณาทำเครื่องหมายยินยอมและพิมพ์ชื่อ", errSend: "ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่", sending: "กำลังส่ง...",
+  },
+  en: {
+    title: "Sports Massage Pre-Treatment Intake Form",
+    org: "Thailand National Sports University, Suphanburi Campus",
+    s1: "Part 1 Client Information", name: "Full name *", nationality: "Nationality *", team: "Team",
+    sport: "Sport *", position: "Position/Event", dominant: "Dominant side", next: "Next competition or training",
+    type: "Massage type *",
+    s2: "Part 2 Health Screening", s2q: "Do you currently have any of the following? (answer all)",
+    yes: "Yes", no: "No", meds: "Current medications", specify: "If \"Yes\", please specify",
+    s3: "Part 3 Pain Location & Level", tapHint: "Tap the circle where you feel pain (tap again to remove)",
+    picked: "Selected", none: "None selected", painLevel: "Pain level", painNote: "0 = No pain, 10 = Worst pain",
+    s4: "Part 4 Consent",
+    consentText: "I certify that the information above is true and I consent to receive massage. I may ask to stop at any time.",
+    consentAgree: "I agree", signName: "Signature (type your full name) *", submit: "Submit",
+    doneTitle: "Submitted", doneText: "Please wait for staff to call you.", queue: "Queue No.", again: "Next person",
+    errReq: "Please fill in all fields marked *", errScreen: "Please answer every health screening question",
+    errConsent: "Please tick consent and type your name", errSend: "Could not submit. Please try again.", sending: "Sending...",
+  },
+};
+const OPTS = {
+  dominant: [["right", "ขวา", "Right"], ["left", "ซ้าย", "Left"]],
+  next: [["1h", "ภายใน 1 ชม.", "Within 1 hr"], ["today", "วันนี้", "Today"], ["none", "ไม่มี", "None"]],
+  type: [["pre", "ก่อนแข่ง", "Pre-event"], ["post", "หลังแข่ง", "Post-event"], ["recovery", "ฟื้นฟู", "Recovery"]],
+};
+const SCREEN = [
+  ["fever", "มีไข้ ไม่สบาย", "Fever or feeling unwell"],
+  ["acute", "บาดเจ็บเฉียบพลันภายใน 72 ชม.", "Acute injury within 72 hrs"],
+  ["swelling", "บวม แดง ร้อน บริเวณที่ปวด", "Swelling, redness or heat"],
+  ["skin", "แผลเปิด ผื่น หรือโรคผิวหนังติดต่อ", "Open wound, rash, skin infection"],
+  ["fracture", "สงสัยกระดูกหักหรือข้อเคลื่อน", "Suspected fracture or dislocation"],
+  ["bp", "ความดันโลหิตสูงที่ควบคุมไม่ได้", "Uncontrolled high blood pressure"],
+  ["heart", "โรคหัวใจ เบาหวาน ลิ่มเลือด หรือเส้นเลือดขอด", "Heart disease, diabetes, blood clots, varicose veins"],
+  ["thinner", "ใช้ยาละลายลิ่มเลือด", "Blood-thinning medication"],
+  ["surgery", "ผ่าตัดภายใน 6 เดือน", "Surgery within 6 months"],
+  ["pregnant", "ตั้งครรภ์", "Pregnancy"],
+  ["allergy", "แพ้น้ำมันหรือครีมนวด", "Allergy to massage oil or cream"],
+  ["alcohol", "ดื่มแอลกอฮอล์ภายใน 24 ชม.", "Alcohol within 24 hrs"],
+];
+const staffMode = new URLSearchParams(location.search).has("staff");
+let lang = localStorage.getItem("lang") || "th";
+const selected = new Set();
+const f = document.getElementById("f");
+
+function keepValues(fn) {
+  const data = new FormData(f); fn();
+  for (const [k, v] of data.entries()) {
+    const els = f.querySelectorAll(`[name="${k}"]`);
+    els.forEach((el) => { if (el.type === "radio") el.checked = el.value === v; });
+  }
+}
+function render() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.l === lang));
+  document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[lang][el.dataset.t]));
+  const i = lang === "th" ? 1 : 2;
+  keepValues(() => {
+    document.querySelectorAll("[data-opts]").forEach((box) => {
+      box.innerHTML = OPTS[box.dataset.opts].map((o) =>
+        `<label><input type="radio" name="${box.dataset.name}" value="${o[0]}">${o[i]}</label>`).join("");
+    });
+    document.getElementById("screen").innerHTML = SCREEN.map((s, n) => `
+      <div class="q"><span>${n + 1}. ${s[i]}</span><span class="yn">
+        <label><input type="radio" name="sc_${s[0]}" value="yes">${T[lang].yes}</label>
+        <label><input type="radio" name="sc_${s[0]}" value="no">${T[lang].no}</label></span></div>`).join("");
+    document.getElementById("scale").innerHTML = Array.from({ length: 11 }, (_, n) =>
+      `<label><input type="radio" name="painLevel" value="${n}">${n}</label>`).join("");
+  });
+  showPicked();
+}
+function showPicked() {
+  const list = [...selected].map((id) => pointLabel(id, lang));
+  document.getElementById("picked").textContent = T[lang].picked + ": " + (list.length ? list.join(", ") : T[lang].none);
+}
+document.querySelectorAll(".lang button").forEach((b) => b.onclick = () => { lang = b.dataset.l; localStorage.setItem("lang", lang); render(); });
+renderBodyMap(document.getElementById("body"), selected, { onChange: showPicked });
+render();
+
+f.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(f), err = document.getElementById("err");
+  const v = (k) => (fd.get(k) || "").toString().trim();
+  err.textContent = "";
+  if (!v("name") || !v("nationality") || !v("sport") || !v("type")) return (err.textContent = T[lang].errReq);
+  const screening = {};
+  for (const s of SCREEN) { const a = v("sc_" + s[0]); if (!a) return (err.textContent = T[lang].errScreen); screening[s[0]] = a; }
+  if (!fd.get("consent") || !v("signName")) return (err.textContent = T[lang].errConsent);
+  const rec = {
+    lang, mode: staffMode ? "staff" : "self",
+    name: v("name"), nationality: v("nationality"), team: v("team"), sport: v("sport"), position: v("position"),
+    dominant: v("dominant"), next: v("next"), type: v("type"),
+    screening, meds: v("meds"), specify: v("specify"),
+    pain: [...selected], painLevel: v("painLevel") === "" ? null : Number(v("painLevel")),
+    consent: true, signName: v("signName"),
+  };
+  const btn = f.querySelector("button[type=submit]");
+  btn.disabled = true; btn.textContent = T[lang].sending;
+  try {
+    const r = await fetch("/api/intake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rec) });
+    if (!r.ok) throw new Error(await r.text());
+    const out = await r.json();
+    if (staffMode) { location.href = "staff.html"; return; }
+    document.getElementById("formWrap").style.display = "none";
+    document.getElementById("doneWrap").style.display = "block";
+    document.getElementById("queueNo").textContent = `${T[lang].queue} ${out.queue}`;
+    window.scrollTo(0, 0);
+  } catch (x) {
+    err.textContent = T[lang].errSend;
+  } finally {
+    btn.disabled = false; btn.textContent = T[lang].submit;
+  }
+});
+document.getElementById("again").onclick = () => location.reload();
+</script>
+</body>
+</html>

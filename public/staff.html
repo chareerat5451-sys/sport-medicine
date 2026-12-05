@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบเจ้าหน้าที่ – บริการนวดทางการกีฬา</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>ระบบเจ้าหน้าที่ – บริการนวดทางการกีฬา</h1>
+  <p>มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี</p>
+</header>
+
+<div class="wrap" id="login">
+  <div class="card">
+    <h2>เข้าสู่ระบบเจ้าหน้าที่</h2>
+    <label class="f">รหัสผ่าน</label><input type="password" id="pw">
+    <p class="err" id="loginErr"></p>
+    <button class="btn" id="loginBtn">เข้าสู่ระบบ</button>
+  </div>
+</div>
+
+<div class="wrap" id="app" style="display:none;max-width:1100px">
+  <div class="tabs">
+    <button data-tab="list" class="on">รายชื่อผู้รับบริการ</button>
+    <button data-tab="stats">สรุปสถิติ</button>
+    <button data-tab="qr">QR แบบฟอร์ม</button>
+    <a class="btn y" href="index.html?staff=1" style="margin-left:auto">+ กรอกแทนผู้รับบริการ</a>
+  </div>
+
+  <div class="card">
+    <div class="row row4">
+      <div><label class="f">ตั้งแต่วันที่</label><input type="text" id="from" placeholder="YYYY-MM-DD"></div>
+      <div><label class="f">ถึงวันที่</label><input type="text" id="to" placeholder="YYYY-MM-DD"></div>
+      <div><label class="f">สถานะ</label>
+        <select id="status"><option value="">ทั้งหมด</option><option value="waiting">รอนวด</option><option value="done">นวดแล้ว</option><option value="referred">งดนวด/ส่งต่อ</option><option value="cancelled">ยกเลิก</option></select></div>
+      <div><label class="f">ค้นหา</label><input type="text" id="q" placeholder="ชื่อ / กีฬา / ทีม"></div>
+    </div>
+    <p style="margin:12px 0 0;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn sec" id="today">วันนี้</button>
+      <button class="btn sec" id="all">ทั้งหมด</button>
+      <button class="btn" id="reload">โหลดใหม่</button>
+      <button class="btn y" id="excel">ดาวน์โหลด Excel</button>
+    </p>
+  </div>
+
+  <div id="tab-list" class="card" style="overflow-x:auto"></div>
+  <div id="tab-stats" style="display:none"></div>
+  <div id="tab-qr" class="card" style="display:none;text-align:center"></div>
+</div>
+
+<div class="modal" id="modal"><div class="card" id="detail"></div></div>
+
+<script src="bodymap.js"></script>
+<script>
+const LBL = {
+  dominant: { right: "ขวา", left: "ซ้าย" },
+  next: { "1h": "ภายใน 1 ชม.", today: "วันนี้", none: "ไม่มี" },
+  type: { pre: "ก่อนแข่ง", post: "หลังแข่ง", recovery: "ฟื้นฟู" },
+  status: { waiting: "รอนวด", done: "นวดแล้ว", referred: "งดนวด/ส่งต่อ", cancelled: "ยกเลิก" },
+  result: { ok: "นวดได้", adjust: "นวดได้แต่ต้องปรับ", refer: "งดนวด/ส่งต่อแพทย์" },
+  pressure: { light: "เบา", medium: "ปานกลาง", firm: "มาก" },
+  mode: { self: "กรอกเอง", staff: "เจ้าหน้าที่กรอก" },
+};
+const SCREEN = {
+  fever: "มีไข้ ไม่สบาย", acute: "บาดเจ็บเฉียบพลันภายใน 72 ชม.", swelling: "บวม แดง ร้อน", skin: "แผลเปิด/ผื่น/โรคผิวหนัง",
+  fracture: "สงสัยกระดูกหัก/ข้อเคลื่อน", bp: "ความดันสูงที่ควบคุมไม่ได้", heart: "โรคหัวใจ/เบาหวาน/ลิ่มเลือด/เส้นเลือดขอด",
+  thinner: "ใช้ยาละลายลิ่มเลือด", surgery: "ผ่าตัดภายใน 6 เดือน", pregnant: "ตั้งครรภ์", allergy: "แพ้น้ำมัน/ครีมนวด", alcohol: "ดื่มแอลกอฮอล์ภายใน 24 ชม.",
+};
+const TECH = ["Effleurage", "Petrissage", "Friction", "Tapotement", "Stretching"];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+const timeTH = (iso) => new Date(iso).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" });
+let PW = sessionStorage.getItem("pw") || "";
+let ALL = [], tab = "list";
+
+async function api(path, opt = {}) {
+  const r = await fetch(path, { ...opt, headers: { "Content-Type": "application/json", "x-admin-password": PW, ...(opt.headers || {}) } });
+  if (r.status === 401) { sessionStorage.removeItem("pw"); location.reload(); throw new Error("unauthorized"); }
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function login() {
+  PW = document.getElementById("pw").value || PW;
+  const r = await fetch("/api/check", { headers: { "x-admin-password": PW } });
+  if (r.status === 503) { document.getElementById("loginErr").textContent = "ยังไม่ได้ตั้งรหัสผ่าน: ไปที่ Netlify → Site configuration → Environment variables เพิ่ม ADMIN_PASSWORD แล้ว Deploy ใหม่"; return; }
+  if (r.status === 404 || !r.ok && r.status !== 401) { document.getElementById("loginErr").textContent = "เชื่อมต่อระบบหลังบ้านไม่ได้ (ตรวจว่า deploy ผ่าน GitHub และมีโฟลเดอร์ netlify/functions)"; return; }
+  if (!r.ok) { document.getElementById("loginErr").textContent = "รหัสผ่านไม่ถูกต้อง"; return; }
+  sessionStorage.setItem("pw", PW);
+  document.getElementById("login").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  document.getElementById("from").value = document.getElementById("to").value = today();
+  load();
+  setInterval(() => { if (tab === "list" && !document.getElementById("modal").classList.contains("open")) load(); }, 20000);
+}
+document.getElementById("loginBtn").onclick = login;
+document.getElementById("pw").onkeydown = (e) => { if (e.key === "Enter") login(); };
+if (PW) login();
+
+async function load() {
+  const from = document.getElementById("from").value.trim(), to = document.getElementById("to").value.trim();
+  const qs = new URLSearchParams(); if (from) qs.set("from", from); if (to) qs.set("to", to);
+  ALL = await api("/api/intake?" + qs);
+  draw();
+}
+function filtered() {
+  const st = document.getElementById("status").value, q = document.getElementById("q").value.trim().toLowerCase();
+  return ALL.filter((r) => (!st || r.status === st) &&
+    (!q || [r.name, r.sport, r.team, r.nationality].join(" ").toLowerCase().includes(q)));
+}
+function draw() {
+  const rows = filtered();
+  if (tab === "list") drawList(rows);
+  if (tab === "stats") drawStats(rows);
+}
+function drawList(rows) {
+  const el = document.getElementById("tab-list");
+  if (!rows.length) { el.innerHTML = "<p class='muted'>ยังไม่มีข้อมูล</p>"; return; }
+  el.innerHTML = `<table><tr><th>คิว</th><th>เวลา</th><th>ชื่อ-สกุล</th><th>สัญชาติ</th><th>กีฬา</th><th>ประเภท</th><th>คัดกรอง</th><th>จุดปวด</th><th>สถานะ</th></tr>` +
+    rows.map((r) => `<tr class="click" data-id="${esc(r.id)}">
+      <td><b>${r.queue}</b></td><td>${timeTH(r.createdAt)}</td><td>${esc(r.name)}</td><td>${esc(r.nationality)}</td>
+      <td>${esc(r.sport)}</td><td>${LBL.type[r.type] || ""}</td>
+      <td>${r.flagged ? '<span class="tag warn">⚠ มีข้อควรระวัง</span>' : '<span class="tag ok">ปกติ</span>'}</td>
+      <td>${r.pain.length} จุด${r.painLevel != null ? ` · ${r.painLevel}/10` : ""}</td>
+      <td><span class="tag ${r.status === "waiting" ? "wait" : r.status === "done" ? "done" : "ref"}">${LBL.status[r.status]}</span></td></tr>`).join("") + "</table>";
+  el.querySelectorAll("tr.click").forEach((tr) => (tr.onclick = () => openDetail(tr.dataset.id)));
+}
+
+function openDetail(id) {
+  const r = ALL.find((x) => x.id === id); if (!r) return;
+  const t = r.therapist || {};
+  const yes = Object.entries(r.screening).filter(([, v]) => v === "yes").map(([k]) => SCREEN[k] || k);
+  const radio = (name, map, val) => Object.entries(map).map(([k, l]) =>
+    `<label><input type="radio" name="${name}" value="${k}" ${val === k ? "checked" : ""}>${l}</label>`).join("");
+  const d = document.getElementById("detail");
+  d.innerHTML = `
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:start">
+      <h2>คิว ${r.queue} · ${esc(r.name)}</h2><button class="btn sec" id="close">ปิด</button></div>
+    <p>${esc(r.nationality)} · ทีม ${esc(r.team || "-")} · ${esc(r.sport)} ${r.position ? "(" + esc(r.position) + ")" : ""}<br>
+    ข้างที่ถนัด ${LBL.dominant[r.dominant] || "-"} · แข่ง/ซ้อมถัดไป ${LBL.next[r.next] || "-"} · <b>${LBL.type[r.type] || ""}</b><br>
+    <span class="muted">${timeTH(r.createdAt)} · ${LBL.mode[r.mode]} · ภาษา ${r.lang.toUpperCase()} · ลงชื่อยินยอม: ${esc(r.signName)}</span></p>
+    <h2>คัดกรองสุขภาพ</h2>
+    ${yes.length ? `<p class="err">⚠ ตอบ "มี": ${yes.map(esc).join(", ")}</p>` : "<p><span class='tag ok'>ไม่มีข้อห้าม</span></p>"}
+    ${r.meds ? `<p>ยาที่ใช้ประจำ: ${esc(r.meds)}</p>` : ""}${r.specify ? `<p>รายละเอียด: ${esc(r.specify)}</p>` : ""}
+    <h2>จุดที่ปวด · ระดับปวด ${r.painLevel ?? "-"}/10</h2>
+    <p>${r.pain.length ? r.pain.map((p) => esc(pointLabel(p, "th"))).join(", ") : "ไม่ได้ระบุ"}</p>
+    <div id="dBody" style="max-width:560px;margin:auto"></div>
+    <h2 style="margin-top:16px">บันทึกผู้ให้บริการ</h2>
+    <label class="f">ผลคัดกรอง</label><div class="chips">${radio("result", LBL.result, t.result)}</div>
+    <label class="f">เทคนิค</label><div class="chips">${TECH.map((x) =>
+      `<label><input type="checkbox" name="tech" value="${x}" ${(t.techniques || []).includes(x) ? "checked" : ""}>${x}</label>`).join("")}</div>
+    <input type="text" id="techOther" placeholder="เทคนิคอื่น ๆ" value="${esc(t.techOther)}" style="margin-top:8px">
+    <div class="row">
+      <div><label class="f">บริเวณที่นวด</label><input type="text" id="area" value="${esc(t.area)}"></div>
+      <div><label class="f">ระยะเวลา (นาที)</label><input type="number" id="minutes" value="${esc(t.minutes)}"></div>
+    </div>
+    <label class="f">แรงกด</label><div class="chips">${radio("pressure", LBL.pressure, t.pressure)}</div>
+    <div class="row">
+      <div><label class="f">ระดับปวดก่อนนวด (0–10)</label><input type="number" min="0" max="10" id="pb" value="${esc(t.painBefore || (r.painLevel ?? ""))}"></div>
+      <div><label class="f">ระดับปวดหลังนวด (0–10)</label><input type="number" min="0" max="10" id="pa" value="${esc(t.painAfter)}"></div>
+    </div>
+    <label class="f">ข้อแนะนำ/หมายเหตุ</label><textarea id="notes">${esc(t.notes)}</textarea>
+    <div class="row">
+      <div><label class="f">ผู้ให้บริการ</label><input type="text" id="staffName" value="${esc(t.staff || localStorage.getItem("staffName") || "")}"></div>
+      <div><label class="f">เวลาเสร็จ</label><input type="text" id="fin" placeholder="HH:MM" value="${esc(t.finishedAt)}"></div>
+    </div>
+    <label class="f">สถานะ</label><div class="chips">${radio("st", LBL.status, r.status)}</div>
+    <p class="err" id="saveErr"></p>
+    <p style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="save">บันทึก</button>
+      <button class="btn red" id="del" style="margin-left:auto">ลบรายการนี้</button></p>`;
+  renderBodyMap(document.getElementById("dBody"), new Set(r.pain), { readOnly: true });
+  document.getElementById("close").onclick = closeModal;
+  document.getElementById("save").onclick = async () => {
+    const val = (n) => (d.querySelector(`[name=${n}]:checked`) || {}).value || "";
+    const staff = document.getElementById("staffName").value.trim();
+    localStorage.setItem("staffName", staff);
+    let status = val("st");
+    if (status === "waiting" && val("result") === "refer") status = "referred";
+    try {
+      const upd = await api("/api/intake/" + encodeURIComponent(r.id), { method: "PUT", body: JSON.stringify({
+        status, therapist: {
+          result: val("result"), techniques: [...d.querySelectorAll("[name=tech]:checked")].map((x) => x.value),
+          techOther: document.getElementById("techOther").value, area: document.getElementById("area").value,
+          minutes: document.getElementById("minutes").value, pressure: val("pressure"),
+          painBefore: document.getElementById("pb").value, painAfter: document.getElementById("pa").value,
+          notes: document.getElementById("notes").value, staff,
+          finishedAt: document.getElementById("fin").value || new Date().toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" }),
+        } }) });
+      Object.assign(r, upd); closeModal(); draw();
+    } catch (e) { document.getElementById("saveErr").textContent = "บันทึกไม่สำเร็จ"; }
+  };
+  document.getElementById("del").onclick = async () => {
+    if (prompt(`พิมพ์คำว่า ลบ เพื่อยืนยันการลบข้อมูลของ ${r.name}`) !== "ลบ") return;
+    await api("/api/intake/" + encodeURIComponent(r.id), { method: "DELETE" });
+    ALL = ALL.filter((x) => x.id !== r.id); closeModal(); draw();
+  };
+  document.getElementById("modal").classList.add("open");
+}
+function closeModal() { document.getElementById("modal").classList.remove("open"); }
+document.getElementById("modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
+
+function count(rows, fn) {
+  const m = new Map();
+  rows.forEach((r) => [].concat(fn(r)).forEach((k) => k && m.set(k, (m.get(k) || 0) + 1)));
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
+function bars(title, entries) {
+  const max = Math.max(1, ...entries.map((e) => e[1]));
+  return `<div class="card"><h2>${title}</h2>${entries.length ? entries.map(([k, n]) =>
+    `<div class="bar"><span class="n">${esc(k)}</span><div style="width:${(n / max) * 60}%"></div><span>${n}</span></div>`).join("") : "<p class='muted'>ไม่มีข้อมูล</p>"}</div>`;
+}
+function drawStats(rows) {
+  const done = rows.filter((r) => r.status === "done");
+  const drops = done.filter((r) => r.therapist.painBefore !== "" && r.therapist.painAfter !== "" && r.therapist.painBefore != null)
+    .map((r) => Number(r.therapist.painBefore) - Number(r.therapist.painAfter)).filter((x) => !isNaN(x));
+  const avg = drops.length ? (drops.reduce((a, b) => a + b, 0) / drops.length).toFixed(1) : "-";
+  const thai = rows.filter((r) => /^(ไทย|thai|thailand)$/i.test(r.nationality.trim())).length;
+  document.getElementById("tab-stats").innerHTML = `
+    <div class="card"><div class="stats">
+      <div class="stat"><b>${rows.length}</b>ผู้รับบริการทั้งหมด</div>
+      <div class="stat"><b>${done.length}</b>นวดแล้ว</div>
+      <div class="stat"><b>${rows.filter((r) => r.flagged).length}</b>มีข้อควรระวัง</div>
+      <div class="stat"><b>${thai} / ${rows.length - thai}</b>คนไทย / ต่างชาติ</div>
+      <div class="stat"><b>${avg}</b>ความปวดลดลงเฉลี่ย (คะแนน)</div>
+    </div></div>
+    ${bars("ชนิดกีฬา", count(rows, (r) => r.sport))}
+    ${bars("สัญชาติ", count(rows, (r) => r.nationality))}
+    ${bars("ประเภทการนวด", count(rows, (r) => LBL.type[r.type]))}
+    ${bars("บริเวณที่ปวดบ่อย (รวมซ้าย-ขวา)", count(rows, (r) => [...new Set(r.pain.map((p) => { const q = BODY_POINTS.find((x) => x.id === p); return q && BODY_REGIONS[q.region].th; }))]))}
+    ${bars("ข้อคัดกรองที่ตอบ \"มี\"", count(rows, (r) => Object.entries(r.screening).filter(([, v]) => v === "yes").map(([k]) => SCREEN[k] || k)))}`;
+}
+
+function exportExcel() {
+  const rows = filtered();
+  const data = rows.map((r) => {
+    const t = r.therapist || {};
+    const o = {
+      "คิว": r.queue, "วันที่": r.day, "เวลา": timeTH(r.createdAt), "ชื่อ-สกุล": r.name, "สัญชาติ": r.nationality, "ทีม/สังกัด": r.team,
+      "ชนิดกีฬา": r.sport, "ตำแหน่ง/ประเภท": r.position, "ข้างที่ถนัด": LBL.dominant[r.dominant] || "", "แข่ง/ซ้อมถัดไป": LBL.next[r.next] || "",
+      "ประเภทการนวด": LBL.type[r.type] || "", "ผู้กรอก": LBL.mode[r.mode], "ภาษา": r.lang,
+    };
+    for (const [k, l] of Object.entries(SCREEN)) o[l] = r.screening[k] === "yes" ? "มี" : r.screening[k] === "no" ? "ไม่มี" : "";
+    Object.assign(o, {
+      "ยาที่ใช้ประจำ": r.meds, "รายละเอียดเพิ่มเติม": r.specify,
+      "จุดที่ปวด": r.pain.map((p) => pointLabel(p, "th")).join(", "), "ระดับปวด (ผู้รับบริการ)": r.painLevel ?? "",
+      "ลงชื่อยินยอม": r.signName, "ผลคัดกรอง": LBL.result[t.result] || "",
+      "เทคนิค": [...(t.techniques || []), t.techOther].filter(Boolean).join(", "), "บริเวณที่นวด": t.area || "", "ระยะเวลา (นาที)": t.minutes || "",
+      "แรงกด": LBL.pressure[t.pressure] || "", "ปวดก่อนนวด": t.painBefore || "", "ปวดหลังนวด": t.painAfter || "",
+      "หมายเหตุ": t.notes || "", "ผู้ให้บริการ": t.staff || "", "เวลาเสร็จ": t.finishedAt || "", "สถานะ": LBL.status[r.status],
+    });
+    return o;
+  });
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "ข้อมูลผู้รับบริการ");
+  const f = document.getElementById("from").value || "all", t2 = document.getElementById("to").value || "";
+  XLSX.writeFile(wb, `massage-intake_${f}${t2 && t2 !== f ? "_" + t2 : ""}.xlsx`);
+}
+
+function drawQR() {
+  const url = location.origin + "/";
+  const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+  document.getElementById("tab-qr").innerHTML = `
+    <h2 style="border:0;text-align:center">สแกนเพื่อกรอกข้อมูลก่อนรับบริการนวด<br>Scan to fill in the pre-massage form</h2>
+    <div style="display:inline-block;background:#fff;padding:10px">${qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }).replace("<svg", '<svg style="width:300px;height:300px"')}</div>
+    <p>${esc(url)}</p><button class="btn" onclick="window.print()">พิมพ์ QR</button>`;
+}
+
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  ["list", "stats", "qr"].forEach((k) => (document.getElementById("tab-" + k).style.display = k === tab ? "" : "none"));
+  if (tab === "qr") drawQR(); else draw();
+}));
+document.getElementById("today").onclick = () => { document.getElementById("from").value = document.getElementById("to").value = today(); load(); };
+document.getElementById("all").onclick = () => { document.getElementById("from").value = document.getElementById("to").value = ""; load(); };
+document.getElementById("reload").onclick = load;
+document.getElementById("excel").onclick = exportExcel;
+document.getElementById("status").onchange = draw;
+document.getElementById("q").oninput = draw;
+document.getElementById("from").onchange = load;
+document.getElementById("to").onchange = load;
+</script>
+</body>
+</html>
