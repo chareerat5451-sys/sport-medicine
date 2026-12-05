@@ -77,16 +77,17 @@ const interp = (m) => m >= 4.51 ? "มากที่สุด" : m >= 3.51 ? "�
 const svAvg = (r) => r.survey ? mean(r.survey.ratings) : null;
 function surveySummary(rows) {
   const rated = rows.filter((r) => r.survey);
-  const items = SV_ITEMS.map((name, i) => { const a = rated.map((r) => r.survey.ratings[i]); return { name, m: a.length ? mean(a) : null, s: a.length ? sd(a) : null }; });
-  const all = rated.flatMap((r) => r.survey.ratings);
-  return { n: rated.length, items, total: all.length ? { m: mean(all), s: sd(all) } : null, rated };
+  const all_ = [...rated.map((r) => r.survey), ...ANON];
+  const items = SV_ITEMS.map((name, i) => { const a = all_.map((v) => v.ratings[i]); return { name, m: a.length ? mean(a) : null, s: a.length ? sd(a) : null }; });
+  const all = all_.flatMap((v) => v.ratings);
+  return { n: all_.length, nAnon: ANON.length, items, total: all.length ? { m: mean(all), s: sd(all) } : null, rated };
 }
 const TECH = ["Effleurage", "Petrissage", "Friction", "Tapotement", "Stretching"];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const timeTH = (iso) => new Date(iso).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "short", timeStyle: "short" });
 let PW = sessionStorage.getItem("pw") || "";
-let ALL = [], tab = "list";
+let ALL = [], ANON = [], tab = "list";
 
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { "Content-Type": "application/json", "x-admin-password": PW, ...(opt.headers || {}) } });
@@ -114,7 +115,7 @@ if (PW) login();
 async function load() {
   const from = document.getElementById("from").value.trim(), to = document.getElementById("to").value.trim();
   const qs = new URLSearchParams(); if (from) qs.set("from", from); if (to) qs.set("to", to);
-  ALL = await api("/api/intake?" + qs);
+  [ALL, ANON] = await Promise.all([api("/api/intake?" + qs), api("/api/survey?" + qs)]);
   draw();
 }
 function filtered() {
@@ -256,16 +257,17 @@ function satisfactionCard(rows) {
   if (!S.n) return `<div class="card"><h2>ความพึงพอใจ</h2><p class="muted">ยังไม่มีผู้ประเมิน</p></div>`;
   const byStaff = new Map();
   S.rated.forEach((r) => { const k = (r.therapist && r.therapist.staff) || "ไม่ระบุผู้นวด"; byStaff.set(k, [...(byStaff.get(k) || []), ...r.survey.ratings]); });
-  const comments = S.rated.filter((r) => r.survey.comment);
-  return `<div class="card"><h2>ความพึงพอใจ (ผู้ประเมิน ${S.n} คน จาก ${rows.length} คน)</h2>
+  const comments = [...S.rated.filter((r) => r.survey.comment).map((r) => [r.survey.comment, `คิว ${r.queue}`]),
+    ...ANON.filter((v) => v.comment).map((v) => [v.comment, "ไม่ระบุคิว"])];
+  return `<div class="card"><h2>ความพึงพอใจ (ผู้ประเมิน ${S.n} คน: ระบุคิว ${S.n - S.nAnon} คน, ไม่ระบุคิว ${S.nAnon} คน)</h2>
     <table><tr><th>รายการประเมิน</th><th>x̄</th><th>S.D.</th><th>ระดับ</th></tr>
     ${S.items.map((it, i) => `<tr><td>${i + 1}. ${it.name}</td><td>${it.m.toFixed(2)}</td><td>${it.s.toFixed(2)}</td><td>${interp(it.m)}</td></tr>`).join("")}
     <tr><th>รวม</th><th>${S.total.m.toFixed(2)}</th><th>${S.total.s.toFixed(2)}</th><th>${interp(S.total.m)}</th></tr></table>
     <p class="muted">เกณฑ์: 4.51–5.00 มากที่สุด, 3.51–4.50 มาก, 2.51–3.50 ปานกลาง, 1.51–2.50 น้อย, 1.00–1.50 น้อยที่สุด</p>
-    <h2 style="margin-top:14px">ค่าเฉลี่ยรายผู้นวด</h2>
+    <h2 style="margin-top:14px">ค่าเฉลี่ยรายผู้นวด (เฉพาะผู้ที่ระบุเลขคิว)</h2>
     <table><tr><th>ผู้นวด</th><th>จำนวนผู้ประเมิน</th><th>x̄</th><th>ระดับ</th></tr>
-    ${[...byStaff.entries()].map(([k, a]) => `<tr><td>${esc(k)}</td><td>${a.length / 5}</td><td>${mean(a).toFixed(2)}</td><td>${interp(mean(a))}</td></tr>`).join("")}</table>
-    ${comments.length ? `<h2 style="margin-top:14px">ข้อเสนอแนะ</h2><ul>${comments.map((r) => `<li>${esc(r.survey.comment)} <span class="muted">(คิว ${r.queue})</span></li>`).join("")}</ul>` : ""}</div>`;
+    ${byStaff.size ? "" : "<tr><td colspan=4 class=muted>ยังไม่มี</td></tr>"}${[...byStaff.entries()].map(([k, a]) => `<tr><td>${esc(k)}</td><td>${a.length / 5}</td><td>${mean(a).toFixed(2)}</td><td>${interp(mean(a))}</td></tr>`).join("")}</table>
+    ${comments.length ? `<h2 style="margin-top:14px">ข้อเสนอแนะ</h2><ul>${comments.map(([c, k]) => `<li>${esc(c)} <span class="muted">(${k})</span></li>`).join("")}</ul>` : ""}</div>`;
 }
 
 function exportExcel() {
@@ -298,8 +300,13 @@ function exportExcel() {
   if (S.n) {
     const sum = S.items.map((it, i) => ({ "รายการประเมิน": `${i + 1}. ${it.name}`, "ค่าเฉลี่ย": Number(it.m.toFixed(2)), "S.D.": Number(it.s.toFixed(2)), "ระดับความพึงพอใจ": interp(it.m) }));
     sum.push({ "รายการประเมิน": "รวม", "ค่าเฉลี่ย": Number(S.total.m.toFixed(2)), "S.D.": Number(S.total.s.toFixed(2)), "ระดับความพึงพอใจ": interp(S.total.m) });
-    sum.push({}); sum.push({ "รายการประเมิน": `จำนวนผู้ประเมิน ${S.n} คน` });
+    sum.push({}); sum.push({ "รายการประเมิน": `จำนวนผู้ประเมิน ${S.n} คน (ระบุคิว ${S.n - S.nAnon}, ไม่ระบุคิว ${S.nAnon})` });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), "สรุปความพึงพอใจ");
+    if (ANON.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ANON.map((v) => {
+      const o = { "วันที่": v.day, "เวลา": timeTH(v.at) };
+      SV_ITEMS.forEach((n, i) => (o[`${i + 1}. ${n}`] = v.ratings[i]));
+      o["ค่าเฉลี่ย"] = Number(mean(v.ratings).toFixed(2)); o["ข้อเสนอแนะ"] = v.comment; return o;
+    })), "ประเมินไม่ระบุคิว");
   }
   const f = document.getElementById("from").value || "all", t2 = document.getElementById("to").value || "";
   XLSX.writeFile(wb, `massage-intake_${f}${t2 && t2 !== f ? "_" + t2 : ""}.xlsx`);

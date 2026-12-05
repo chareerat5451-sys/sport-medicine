@@ -60,7 +60,7 @@
 const T = {
   th: {
     title: "แบบประเมินความพึงพอใจต่อบริการนวดทางการกีฬา", org: "มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี",
-    queue: "เลขคิวของท่าน", queueHint: "ดูเลขคิวได้จากหน้าจอหลังส่งแบบบันทึกข้อมูลก่อนนวด หรือสอบถามเจ้าหน้าที่",
+    queue: "เลขคิวของท่าน (ไม่บังคับ)", queueHint: "ไม่ต้องกรอกก็ได้ หากกรอก ผลประเมินจะเชื่อมกับผู้ให้บริการที่นวดท่าน",
     rateTitle: "โปรดเลือกระดับความพึงพอใจ", comment: "ข้อเสนอแนะเพิ่มเติม", submit: "ส่งแบบประเมิน", sending: "กำลังส่ง...",
     back: "กลับหน้าแรก", thanks: "ขอบคุณสำหรับการประเมิน", thanksText: "ความคิดเห็นของท่านจะนำไปปรับปรุงบริการต่อไป",
     errQueue: "กรุณากรอกเลขคิว", errRate: "กรุณาเลือกระดับความพึงพอใจให้ครบทั้ง 5 ข้อ",
@@ -68,7 +68,7 @@ const T = {
   },
   en: {
     title: "Sports Massage Service Satisfaction Survey", org: "Thailand National Sports University, Suphanburi Campus",
-    queue: "Your queue number", queueHint: "Shown on screen after you submitted the intake form, or ask staff",
+    queue: "Your queue number (optional)", queueHint: "You may leave this blank. If entered, your rating is linked to your therapist.",
     rateTitle: "Please rate your satisfaction", comment: "Additional comments", submit: "Submit", sending: "Sending...",
     back: "Back to home", thanks: "Thank you for your feedback", thanksText: "Your comments help us improve our service.",
     errQueue: "Please enter your queue number", errRate: "Please rate all 5 items",
@@ -106,14 +106,13 @@ document.getElementById("f").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = document.getElementById("err"); err.textContent = "";
   const queue = document.getElementById("queue").value.trim();
-  if (!queue) return (err.textContent = T[lang].errQueue);
   const ratings = ITEMS.map((_, i) => (document.querySelector(`[name=r${i}]:checked`) || {}).value);
   if (ratings.some((x) => !x)) return (err.textContent = T[lang].errRate);
   const btn = document.querySelector("button[type=submit]");
   btn.disabled = true; btn.textContent = T[lang].sending;
   try {
     const r = await fetch("/api/survey", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ queue: Number(queue), ratings: ratings.map(Number), comment: document.getElementById("comment").value, lang }) });
+      body: JSON.stringify({ queue: queue ? Number(queue) : null, ratings: ratings.map(Number), comment: document.getElementById("comment").value, lang }) });
     if (r.status === 404) return (err.textContent = T[lang].errNotFound);
     if (r.status === 409) return (err.textContent = T[lang].errDup);
     if (!r.ok) throw new Error();

@@ -47,9 +47,16 @@ export default async (req) => {
       try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
       const queue = parseInt(b.queue, 10);
       const ratings = Array.isArray(b.ratings) ? b.ratings.map((x) => parseInt(x, 10)) : [];
-      if (!queue || ratings.length !== 5 || ratings.some((x) => !(x >= 1 && x <= 5)))
+      if (ratings.length !== 5 || ratings.some((x) => !(x >= 1 && x <= 5)))
         return json({ error: "invalid" }, 400);
       const day = bangkokDate();
+      // ไม่ระบุเลขคิว: เก็บเป็นแบบประเมินไม่ระบุตัวตน
+      if (!queue) {
+        const now = new Date();
+        const key = `${now.toISOString().replace(/[:.]/g, "-")}-${Math.random().toString(36).slice(2, 8)}`;
+        await store.setJSON(`s/${key}`, { id: key, day, ratings, comment: str(b.comment, 1000), lang: b.lang === "en" ? "en" : "th", at: now.toISOString() });
+        return json({ ok: true, anonymous: true });
+      }
       let id = await store.get(`q/${day}/${queue}`, { type: "json" });
       if (!id) {
         const { blobs } = await store.list({ prefix: "r/" });
@@ -66,7 +73,7 @@ export default async (req) => {
       return json({ ok: true });
     }
 
-    if (resource !== "intake") return json({ error: "not found" }, 404);
+    if (resource !== "intake" && resource !== "survey") return json({ error: "not found" }, 404);
 
     // ผู้รับบริการส่งแบบฟอร์ม
     if (req.method === "POST" && !id) {
@@ -93,6 +100,18 @@ export default async (req) => {
 
     if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
 
+
+    if (resource === "survey" && req.method === "GET") {
+      const { blobs } = await store.list({ prefix: "s/" });
+      const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+      const list = (await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })))).filter(Boolean)
+        .filter((r) => (!from || r.day >= from) && (!to || r.day <= to));
+      return json(list);
+    }
+    if (resource === "survey" && id && req.method === "DELETE") {
+      await store.delete(`s/${id}`);
+      return json({ ok: true });
+    }
 
     if (req.method === "GET" && !id) {
       const { blobs } = await store.list({ prefix: "r/" });
