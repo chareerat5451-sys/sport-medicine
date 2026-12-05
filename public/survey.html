@@ -52,6 +52,7 @@
     <div class="big">🙏</div>
     <h2 style="border:0" data-t="thanks"></h2>
     <p data-t="thanksText"></p>
+    <p><a class="btn sec" id="backLink" href="index.html" data-t="back"></a></p>
   </div>
 </div>
 
@@ -61,7 +62,7 @@ const T = {
     title: "แบบประเมินความพึงพอใจต่อบริการนวดทางการกีฬา", org: "มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี",
     queue: "เลขคิวของท่าน", queueHint: "ดูเลขคิวได้จากหน้าจอหลังส่งแบบบันทึกข้อมูลก่อนนวด หรือสอบถามเจ้าหน้าที่",
     rateTitle: "โปรดเลือกระดับความพึงพอใจ", comment: "ข้อเสนอแนะเพิ่มเติม", submit: "ส่งแบบประเมิน", sending: "กำลังส่ง...",
-    thanks: "ขอบคุณสำหรับการประเมิน", thanksText: "ความคิดเห็นของท่านจะนำไปปรับปรุงบริการต่อไป",
+    back: "กลับหน้าแรก", thanks: "ขอบคุณสำหรับการประเมิน", thanksText: "ความคิดเห็นของท่านจะนำไปปรับปรุงบริการต่อไป",
     errQueue: "กรุณากรอกเลขคิว", errRate: "กรุณาเลือกระดับความพึงพอใจให้ครบทั้ง 5 ข้อ",
     errNotFound: "ไม่พบเลขคิวนี้ของวันนี้ กรุณาตรวจสอบอีกครั้ง", errDup: "เลขคิวนี้ประเมินแล้ว", errSend: "ส่งไม่สำเร็จ กรุณาลองใหม่",
   },
@@ -69,7 +70,7 @@ const T = {
     title: "Sports Massage Service Satisfaction Survey", org: "Thailand National Sports University, Suphanburi Campus",
     queue: "Your queue number", queueHint: "Shown on screen after you submitted the intake form, or ask staff",
     rateTitle: "Please rate your satisfaction", comment: "Additional comments", submit: "Submit", sending: "Sending...",
-    thanks: "Thank you for your feedback", thanksText: "Your comments help us improve our service.",
+    back: "Back to home", thanks: "Thank you for your feedback", thanksText: "Your comments help us improve our service.",
     errQueue: "Please enter your queue number", errRate: "Please rate all 5 items",
     errNotFound: "Queue number not found for today. Please check again.", errDup: "This queue number has already been rated", errSend: "Could not submit. Please try again.",
   },
@@ -85,6 +86,7 @@ const FACES = [[1, "😞", "น้อยที่สุด", "Very low"], [2, "�
 let lang = localStorage.getItem("lang") || "th";
 const qp = new URLSearchParams(location.search).get("q");
 if (qp) document.getElementById("queue").value = qp;
+if (new URLSearchParams(location.search).has("staff")) document.getElementById("backLink").href = "staff.html";
 
 function render() {
   document.documentElement.lang = lang;

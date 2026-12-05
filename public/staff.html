@@ -186,6 +186,7 @@ function openDetail(id) {
     <p class="err" id="saveErr"></p>
     <p style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" id="save">บันทึก</button>
+      ${r.survey ? "" : `<a class="btn y" href="survey.html?q=${r.queue}&staff=1">ให้ผู้รับบริการประเมินบนเครื่องนี้</a>`}
       <button class="btn red" id="del" style="margin-left:auto">ลบรายการนี้</button></p>`;
   renderBodyMap(document.getElementById("dBody"), new Set(r.pain), { readOnly: true });
   document.getElementById("close").onclick = closeModal;
