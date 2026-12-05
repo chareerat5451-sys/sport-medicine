@@ -41,6 +41,31 @@ export default async (req) => {
   try {
     if (resource === "check" && !Netlify.env.get("ADMIN_PASSWORD")) return json({ error: "no_password" }, 503);
     if (resource === "check") return isAdmin(req) ? json({ ok: true }) : json({ error: "unauthorized" }, 401);
+    // ผู้รับบริการประเมินความพึงพอใจ (ผูกกับเลขคิวของวันนี้)
+    if (resource === "survey" && req.method === "POST") {
+      let b;
+      try { b = await req.json(); } catch { return json({ error: "bad json" }, 400); }
+      const queue = parseInt(b.queue, 10);
+      const ratings = Array.isArray(b.ratings) ? b.ratings.map((x) => parseInt(x, 10)) : [];
+      if (!queue || ratings.length !== 5 || ratings.some((x) => !(x >= 1 && x <= 5)))
+        return json({ error: "invalid" }, 400);
+      const day = bangkokDate();
+      let id = await store.get(`q/${day}/${queue}`, { type: "json" });
+      if (!id) {
+        const { blobs } = await store.list({ prefix: "r/" });
+        for (const bl of blobs) {
+          const r = await store.get(bl.key, { type: "json" });
+          if (r && r.day === day && r.queue === queue) { id = r.id; break; }
+        }
+      }
+      const rec = id && (await store.get(`r/${id}`, { type: "json" }));
+      if (!rec) return json({ error: "queue_not_found" }, 404);
+      if (rec.survey) return json({ error: "already_rated" }, 409);
+      rec.survey = { ratings, comment: str(b.comment, 1000), lang: b.lang === "en" ? "en" : "th", at: new Date().toISOString() };
+      await store.setJSON(`r/${id}`, rec);
+      return json({ ok: true });
+    }
+
     if (resource !== "intake") return json({ error: "not found" }, 404);
 
     // ผู้รับบริการส่งแบบฟอร์ม
@@ -62,10 +87,12 @@ export default async (req) => {
         status: "waiting", therapist: {},
       };
       await store.setJSON(`r/${key}`, full);
+      await store.setJSON(`q/${day}/${n}`, key);
       return json({ ok: true, id: key, queue: n });
     }
 
     if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+
 
     if (req.method === "GET" && !id) {
       const { blobs } = await store.list({ prefix: "r/" });

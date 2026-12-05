@@ -74,6 +74,8 @@
     <h2 style="border:0" data-t="doneTitle"></h2>
     <p data-t="doneText"></p>
     <p id="queueNo" style="font-size:22px;font-weight:700"></p>
+    <p class="muted" data-t="surveyHint"></p>
+    <p><a class="btn y" id="surveyLink" href="survey.html" data-t="surveyBtn"></a></p>
     <button class="btn sec" id="again" data-t="again"></button>
   </div>
 </div>
@@ -95,6 +97,7 @@ const T = {
     consentText: "ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นเป็นความจริง และยินยอมรับบริการนวด ข้าพเจ้าสามารถขอหยุดการนวดได้ทุกเมื่อ",
     consentAgree: "ข้าพเจ้ายินยอม", signName: "ลงชื่อ (พิมพ์ชื่อ-สกุล) *", submit: "ส่งข้อมูล",
     doneTitle: "ส่งข้อมูลเรียบร้อย", doneText: "กรุณารอเจ้าหน้าที่เรียกเข้ารับบริการ", queue: "คิวที่", again: "กรอกข้อมูลคนถัดไป",
+    surveyHint: "หลังนวดเสร็จ กรุณาประเมินความพึงพอใจด้วยเลขคิวนี้", surveyBtn: "ประเมินความพึงพอใจ",
     errReq: "กรุณากรอกช่องที่มีเครื่องหมาย * ให้ครบ", errScreen: "กรุณาตอบคำถามคัดกรองสุขภาพให้ครบทุกข้อ",
     errConsent: "กรุณาทำเครื่องหมายยินยอมและพิมพ์ชื่อ", errSend: "ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่", sending: "กำลังส่ง...",
   },
@@ -112,6 +115,7 @@ const T = {
     consentText: "I certify that the information above is true and I consent to receive massage. I may ask to stop at any time.",
     consentAgree: "I agree", signName: "Signature (type your full name) *", submit: "Submit",
     doneTitle: "Submitted", doneText: "Please wait for staff to call you.", queue: "Queue No.", again: "Next person",
+    surveyHint: "After your massage, please rate our service using this queue number", surveyBtn: "Satisfaction survey",
     errReq: "Please fill in all fields marked *", errScreen: "Please answer every health screening question",
     errConsent: "Please tick consent and type your name", errSend: "Could not submit. Please try again.", sending: "Sending...",
   },
@@ -201,6 +205,7 @@ f.addEventListener("submit", async (e) => {
     document.getElementById("formWrap").style.display = "none";
     document.getElementById("doneWrap").style.display = "block";
     document.getElementById("queueNo").textContent = `${T[lang].queue} ${out.queue}`;
+    document.getElementById("surveyLink").href = "survey.html?q=" + out.queue;
     window.scrollTo(0, 0);
   } catch (x) {
     err.textContent = T[lang].errSend;

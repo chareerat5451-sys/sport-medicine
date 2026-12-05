@@ -70,6 +70,17 @@ const SCREEN = {
   fracture: "สงสัยกระดูกหัก/ข้อเคลื่อน", bp: "ความดันสูงที่ควบคุมไม่ได้", heart: "โรคหัวใจ/เบาหวาน/ลิ่มเลือด/เส้นเลือดขอด",
   thinner: "ใช้ยาละลายลิ่มเลือด", surgery: "ผ่าตัดภายใน 6 เดือน", pregnant: "ตั้งครรภ์", allergy: "แพ้น้ำมัน/ครีมนวด", alcohol: "ดื่มแอลกอฮอล์ภายใน 24 ชม.",
 };
+const SV_ITEMS = ["ความสะดวกของการรับบริการ", "การอธิบายและความสุภาพของผู้ให้บริการ", "ทักษะและความเหมาะสมของการนวด", "อาการดีขึ้นหลังรับบริการ", "ความพึงพอใจโดยรวม"];
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const sd = (a) => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+const interp = (m) => m >= 4.51 ? "มากที่สุด" : m >= 3.51 ? "มาก" : m >= 2.51 ? "ปานกลาง" : m >= 1.51 ? "น้อย" : "น้อยที่สุด";
+const svAvg = (r) => r.survey ? mean(r.survey.ratings) : null;
+function surveySummary(rows) {
+  const rated = rows.filter((r) => r.survey);
+  const items = SV_ITEMS.map((name, i) => { const a = rated.map((r) => r.survey.ratings[i]); return { name, m: a.length ? mean(a) : null, s: a.length ? sd(a) : null }; });
+  const all = rated.flatMap((r) => r.survey.ratings);
+  return { n: rated.length, items, total: all.length ? { m: mean(all), s: sd(all) } : null, rated };
+}
 const TECH = ["Effleurage", "Petrissage", "Friction", "Tapotement", "Stretching"];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
@@ -119,13 +130,14 @@ function draw() {
 function drawList(rows) {
   const el = document.getElementById("tab-list");
   if (!rows.length) { el.innerHTML = "<p class='muted'>ยังไม่มีข้อมูล</p>"; return; }
-  el.innerHTML = `<table><tr><th>คิว</th><th>เวลา</th><th>ชื่อ-สกุล</th><th>สัญชาติ</th><th>กีฬา</th><th>ประเภท</th><th>คัดกรอง</th><th>จุดปวด</th><th>สถานะ</th></tr>` +
+  el.innerHTML = `<table><tr><th>คิว</th><th>เวลา</th><th>ชื่อ-สกุล</th><th>สัญชาติ</th><th>กีฬา</th><th>ประเภท</th><th>คัดกรอง</th><th>จุดปวด</th><th>สถานะ</th><th>ประเมิน</th></tr>` +
     rows.map((r) => `<tr class="click" data-id="${esc(r.id)}">
       <td><b>${r.queue}</b></td><td>${timeTH(r.createdAt)}</td><td>${esc(r.name)}</td><td>${esc(r.nationality)}</td>
       <td>${esc(r.sport)}</td><td>${LBL.type[r.type] || ""}</td>
       <td>${r.flagged ? '<span class="tag warn">⚠ มีข้อควรระวัง</span>' : '<span class="tag ok">ปกติ</span>'}</td>
       <td>${r.pain.length} จุด${r.painLevel != null ? ` · ${r.painLevel}/10` : ""}</td>
-      <td><span class="tag ${r.status === "waiting" ? "wait" : r.status === "done" ? "done" : "ref"}">${LBL.status[r.status]}</span></td></tr>`).join("") + "</table>";
+      <td><span class="tag ${r.status === "waiting" ? "wait" : r.status === "done" ? "done" : "ref"}">${LBL.status[r.status]}</span></td>
+      <td>${r.survey ? "⭐ " + svAvg(r).toFixed(2) : "-"}</td></tr>`).join("") + "</table>";
   el.querySelectorAll("tr.click").forEach((tr) => (tr.onclick = () => openDetail(tr.dataset.id)));
 }
 
@@ -148,6 +160,9 @@ function openDetail(id) {
     <h2>จุดที่ปวด · ระดับปวด ${r.painLevel ?? "-"}/10</h2>
     <p>${r.pain.length ? r.pain.map((p) => esc(pointLabel(p, "th"))).join(", ") : "ไม่ได้ระบุ"}</p>
     <div id="dBody" style="max-width:560px;margin:auto"></div>
+    ${r.survey ? `<h2 style="margin-top:16px">ผลประเมินความพึงพอใจ (เฉลี่ย ${svAvg(r).toFixed(2)})</h2>
+      <table>${SV_ITEMS.map((n, i) => `<tr><td>${i + 1}. ${n}</td><td><b>${r.survey.ratings[i]}</b></td></tr>`).join("")}</table>
+      ${r.survey.comment ? `<p>ข้อเสนอแนะ: ${esc(r.survey.comment)}</p>` : ""}` : ""}
     <h2 style="margin-top:16px">บันทึกผู้ให้บริการ</h2>
     <label class="f">ผลคัดกรอง</label><div class="chips">${radio("result", LBL.result, t.result)}</div>
     <label class="f">เทคนิค</label><div class="chips">${TECH.map((x) =>
@@ -227,11 +242,29 @@ function drawStats(rows) {
       <div class="stat"><b>${thai} / ${rows.length - thai}</b>คนไทย / ต่างชาติ</div>
       <div class="stat"><b>${avg}</b>ความปวดลดลงเฉลี่ย (คะแนน)</div>
     </div></div>
+    ${satisfactionCard(rows)}
     ${bars("ชนิดกีฬา", count(rows, (r) => r.sport))}
     ${bars("สัญชาติ", count(rows, (r) => r.nationality))}
     ${bars("ประเภทการนวด", count(rows, (r) => LBL.type[r.type]))}
     ${bars("บริเวณที่ปวดบ่อย (รวมซ้าย-ขวา)", count(rows, (r) => [...new Set(r.pain.map((p) => { const q = BODY_POINTS.find((x) => x.id === p); return q && BODY_REGIONS[q.region].th; }))]))}
     ${bars("ข้อคัดกรองที่ตอบ \"มี\"", count(rows, (r) => Object.entries(r.screening).filter(([, v]) => v === "yes").map(([k]) => SCREEN[k] || k)))}`;
+}
+
+function satisfactionCard(rows) {
+  const S = surveySummary(rows);
+  if (!S.n) return `<div class="card"><h2>ความพึงพอใจ</h2><p class="muted">ยังไม่มีผู้ประเมิน</p></div>`;
+  const byStaff = new Map();
+  S.rated.forEach((r) => { const k = (r.therapist && r.therapist.staff) || "ไม่ระบุผู้นวด"; byStaff.set(k, [...(byStaff.get(k) || []), ...r.survey.ratings]); });
+  const comments = S.rated.filter((r) => r.survey.comment);
+  return `<div class="card"><h2>ความพึงพอใจ (ผู้ประเมิน ${S.n} คน จาก ${rows.length} คน)</h2>
+    <table><tr><th>รายการประเมิน</th><th>x̄</th><th>S.D.</th><th>ระดับ</th></tr>
+    ${S.items.map((it, i) => `<tr><td>${i + 1}. ${it.name}</td><td>${it.m.toFixed(2)}</td><td>${it.s.toFixed(2)}</td><td>${interp(it.m)}</td></tr>`).join("")}
+    <tr><th>รวม</th><th>${S.total.m.toFixed(2)}</th><th>${S.total.s.toFixed(2)}</th><th>${interp(S.total.m)}</th></tr></table>
+    <p class="muted">เกณฑ์: 4.51–5.00 มากที่สุด, 3.51–4.50 มาก, 2.51–3.50 ปานกลาง, 1.51–2.50 น้อย, 1.00–1.50 น้อยที่สุด</p>
+    <h2 style="margin-top:14px">ค่าเฉลี่ยรายผู้นวด</h2>
+    <table><tr><th>ผู้นวด</th><th>จำนวนผู้ประเมิน</th><th>x̄</th><th>ระดับ</th></tr>
+    ${[...byStaff.entries()].map(([k, a]) => `<tr><td>${esc(k)}</td><td>${a.length / 5}</td><td>${mean(a).toFixed(2)}</td><td>${interp(mean(a))}</td></tr>`).join("")}</table>
+    ${comments.length ? `<h2 style="margin-top:14px">ข้อเสนอแนะ</h2><ul>${comments.map((r) => `<li>${esc(r.survey.comment)} <span class="muted">(คิว ${r.queue})</span></li>`).join("")}</ul>` : ""}</div>`;
 }
 
 function exportExcel() {
@@ -252,22 +285,37 @@ function exportExcel() {
       "แรงกด": LBL.pressure[t.pressure] || "", "ปวดก่อนนวด": t.painBefore || "", "ปวดหลังนวด": t.painAfter || "",
       "หมายเหตุ": t.notes || "", "ผู้ให้บริการ": t.staff || "", "เวลาเสร็จ": t.finishedAt || "", "สถานะ": LBL.status[r.status],
     });
+    SV_ITEMS.forEach((n, i) => (o["ประเมิน " + (i + 1) + ". " + n] = r.survey ? r.survey.ratings[i] : ""));
+    o["ประเมิน ค่าเฉลี่ย"] = r.survey ? Number(svAvg(r).toFixed(2)) : "";
+    o["ข้อเสนอแนะ"] = r.survey ? r.survey.comment : "";
     return o;
   });
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "ข้อมูลผู้รับบริการ");
+  const S = surveySummary(rows);
+  if (S.n) {
+    const sum = S.items.map((it, i) => ({ "รายการประเมิน": `${i + 1}. ${it.name}`, "ค่าเฉลี่ย": Number(it.m.toFixed(2)), "S.D.": Number(it.s.toFixed(2)), "ระดับความพึงพอใจ": interp(it.m) }));
+    sum.push({ "รายการประเมิน": "รวม", "ค่าเฉลี่ย": Number(S.total.m.toFixed(2)), "S.D.": Number(S.total.s.toFixed(2)), "ระดับความพึงพอใจ": interp(S.total.m) });
+    sum.push({}); sum.push({ "รายการประเมิน": `จำนวนผู้ประเมิน ${S.n} คน` });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sum), "สรุปความพึงพอใจ");
+  }
   const f = document.getElementById("from").value || "all", t2 = document.getElementById("to").value || "";
   XLSX.writeFile(wb, `massage-intake_${f}${t2 && t2 !== f ? "_" + t2 : ""}.xlsx`);
 }
 
-function drawQR() {
-  const url = location.origin + "/";
+function qrBlock(title, url) {
   const qr = qrcode(0, "M"); qr.addData(url); qr.make();
-  document.getElementById("tab-qr").innerHTML = `
-    <h2 style="border:0;text-align:center">สแกนเพื่อกรอกข้อมูลก่อนรับบริการนวด<br>Scan to fill in the pre-massage form</h2>
-    <div style="display:inline-block;background:#fff;padding:10px">${qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }).replace("<svg", '<svg style="width:300px;height:300px"')}</div>
-    <p>${esc(url)}</p><button class="btn" onclick="window.print()">พิมพ์ QR</button>`;
+  return `<div style="display:inline-block;vertical-align:top;margin:10px 20px;max-width:340px">
+    <h2 style="border:0;text-align:center">${title}</h2>
+    <div style="background:#fff;padding:10px">${qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }).replace("<svg", '<svg style="width:280px;height:280px"')}</div>
+    <p style="word-break:break-all">${esc(url)}</p></div>`;
+}
+function drawQR() {
+  document.getElementById("tab-qr").innerHTML =
+    qrBlock("ก่อนนวด: กรอกข้อมูล<br>Before massage: Intake form", location.origin + "/") +
+    qrBlock("หลังนวด: ประเมินความพึงพอใจ<br>After massage: Satisfaction survey", location.origin + "/survey.html") +
+    `<p><button class="btn" onclick="window.print()">พิมพ์ QR</button></p>`;
 }
 
 document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {

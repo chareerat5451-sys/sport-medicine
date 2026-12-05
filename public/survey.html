@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แบบประเมินความพึงพอใจ – บริการนวดทางการกีฬา</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .item { padding: 12px 0; border-bottom: 1px dashed var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .item p { margin: 0 0 8px; font-weight: 600; }
+  .faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .faces label { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 2px solid transparent;
+    border-radius: 12px; padding: 6px 2px; cursor: pointer; font-size: 12.5px; text-align: center; line-height: 1.2; color: #555; }
+  .faces input { display: none; }
+  .faces .e { font-size: 36px; line-height: 1; filter: grayscale(1); opacity: .55; transition: .15s; }
+  .faces label:has(input:checked) { border-color: var(--y); background: #fff8d6; color: #222; font-weight: 700; }
+  .faces label:has(input:checked) .e { filter: none; opacity: 1; transform: scale(1.15); }
+  #queue { font-size: 26px; text-align: center; font-weight: 700; max-width: 200px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 data-t="title"></h1>
+  <p data-t="org"></p>
+  <div class="lang"><button data-l="th">TH</button><button data-l="en">EN</button></div>
+</header>
+
+<div class="wrap" id="formWrap">
+  <form id="f" novalidate>
+    <div class="card" style="text-align:center">
+      <label class="f" data-t="queue"></label>
+      <input type="number" id="queue" inputmode="numeric" min="1" style="margin:0 auto">
+      <p class="muted" data-t="queueHint"></p>
+    </div>
+    <div class="card">
+      <h2 data-t="rateTitle"></h2>
+      <div id="items"></div>
+    </div>
+    <div class="card">
+      <h2 data-t="comment"></h2>
+      <textarea id="comment"></textarea>
+    </div>
+    <p class="err" id="err"></p>
+    <button class="btn full" type="submit" data-t="submit"></button>
+    <p></p>
+  </form>
+</div>
+
+<div class="wrap" id="doneWrap" style="display:none">
+  <div class="card done-box">
+    <div class="big">🙏</div>
+    <h2 style="border:0" data-t="thanks"></h2>
+    <p data-t="thanksText"></p>
+  </div>
+</div>
+
+<script>
+const T = {
+  th: {
+    title: "แบบประเมินความพึงพอใจต่อบริการนวดทางการกีฬา", org: "มหาวิทยาลัยการกีฬาแห่งชาติ วิทยาเขตสุพรรณบุรี",
+    queue: "เลขคิวของท่าน", queueHint: "ดูเลขคิวได้จากหน้าจอหลังส่งแบบบันทึกข้อมูลก่อนนวด หรือสอบถามเจ้าหน้าที่",
+    rateTitle: "โปรดเลือกระดับความพึงพอใจ", comment: "ข้อเสนอแนะเพิ่มเติม", submit: "ส่งแบบประเมิน", sending: "กำลังส่ง...",
+    thanks: "ขอบคุณสำหรับการประเมิน", thanksText: "ความคิดเห็นของท่านจะนำไปปรับปรุงบริการต่อไป",
+    errQueue: "กรุณากรอกเลขคิว", errRate: "กรุณาเลือกระดับความพึงพอใจให้ครบทั้ง 5 ข้อ",
+    errNotFound: "ไม่พบเลขคิวนี้ของวันนี้ กรุณาตรวจสอบอีกครั้ง", errDup: "เลขคิวนี้ประเมินแล้ว", errSend: "ส่งไม่สำเร็จ กรุณาลองใหม่",
+  },
+  en: {
+    title: "Sports Massage Service Satisfaction Survey", org: "Thailand National Sports University, Suphanburi Campus",
+    queue: "Your queue number", queueHint: "Shown on screen after you submitted the intake form, or ask staff",
+    rateTitle: "Please rate your satisfaction", comment: "Additional comments", submit: "Submit", sending: "Sending...",
+    thanks: "Thank you for your feedback", thanksText: "Your comments help us improve our service.",
+    errQueue: "Please enter your queue number", errRate: "Please rate all 5 items",
+    errNotFound: "Queue number not found for today. Please check again.", errDup: "This queue number has already been rated", errSend: "Could not submit. Please try again.",
+  },
+};
+const ITEMS = [
+  ["ความสะดวกของการรับบริการ", "Convenience of the service"],
+  ["การอธิบายและความสุภาพของผู้ให้บริการ", "Explanation and courtesy of the therapist"],
+  ["ทักษะและความเหมาะสมของการนวด", "Skill and suitability of the massage"],
+  ["อาการดีขึ้นหลังรับบริการ", "Improvement after the service"],
+  ["ความพึงพอใจโดยรวม", "Overall satisfaction"],
+];
+const FACES = [[1, "😞", "น้อยที่สุด", "Very low"], [2, "🙁", "น้อย", "Low"], [3, "😐", "ปานกลาง", "Moderate"], [4, "🙂", "มาก", "High"], [5, "😄", "มากที่สุด", "Very high"]];
+let lang = localStorage.getItem("lang") || "th";
+const qp = new URLSearchParams(location.search).get("q");
+if (qp) document.getElementById("queue").value = qp;
+
+function render() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll(".lang button").forEach((b) => b.classList.toggle("on", b.dataset.l === lang));
+  document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[lang][el.dataset.t]));
+  const keep = ITEMS.map((_, i) => (document.querySelector(`[name=r${i}]:checked`) || {}).value);
+  const li = lang === "th" ? 2 : 3;
+  document.getElementById("items").innerHTML = ITEMS.map((it, i) => `
+    <div class="item"><p>${i + 1}. ${it[lang === "th" ? 0 : 1]}</p><div class="faces">
+      ${FACES.map((f) => `<label><input type="radio" name="r${i}" value="${f[0]}" ${keep[i] == f[0] ? "checked" : ""}><span class="e">${f[1]}</span>${f[li]}</label>`).join("")}
+    </div></div>`).join("");
+}
+document.querySelectorAll(".lang button").forEach((b) => (b.onclick = () => { lang = b.dataset.l; localStorage.setItem("lang", lang); render(); }));
+render();
+
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = document.getElementById("err"); err.textContent = "";
+  const queue = document.getElementById("queue").value.trim();
+  if (!queue) return (err.textContent = T[lang].errQueue);
+  const ratings = ITEMS.map((_, i) => (document.querySelector(`[name=r${i}]:checked`) || {}).value);
+  if (ratings.some((x) => !x)) return (err.textContent = T[lang].errRate);
+  const btn = document.querySelector("button[type=submit]");
+  btn.disabled = true; btn.textContent = T[lang].sending;
+  try {
+    const r = await fetch("/api/survey", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ queue: Number(queue), ratings: ratings.map(Number), comment: document.getElementById("comment").value, lang }) });
+    if (r.status === 404) return (err.textContent = T[lang].errNotFound);
+    if (r.status === 409) return (err.textContent = T[lang].errDup);
+    if (!r.ok) throw new Error();
+    document.getElementById("formWrap").style.display = "none";
+    document.getElementById("doneWrap").style.display = "block";
+    window.scrollTo(0, 0);
+  } catch { err.textContent = T[lang].errSend; }
+  finally { btn.disabled = false; btn.textContent = T[lang].submit; }
+});
+</script>
+</body>
+</html>
